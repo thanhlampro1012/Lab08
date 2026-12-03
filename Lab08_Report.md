@@ -82,6 +82,15 @@ Tôi cam đoan đã đọc hiểu toàn bộ mã nguồn đã nộp và chịu h
 ## 5. Git Commit History (Lịch sử Commit Git)
 
 ```text
+cc4c29a - Phạm Thành Lâm (2026-12-03): docs: fix typo and sync folder name in report and README
+ Lab08_Report.md | 4 ++--
+ README.md       | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+870ff7f - Phạm Thành Lâm (2026-12-03): docs: update Git commit history in Lab 08 report
+ Lab08_Report.md | 33 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 32 insertions(+), 1 deletion(-)
+
 2083f8c - Phạm Thành Lâm (2026-12-03): docs: add Lab 08 report
  Lab08_Report.md | 86 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 86 insertions(+)
