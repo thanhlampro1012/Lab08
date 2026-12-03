@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>HF AI Studio — Hugging Face Inference API (Lab 08)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-icon">🤗</span>
+      <div>
+        <h1>HF AI Studio</h1>
+        <p class="subtitle">Tích hợp Hugging Face Inference API — SV: Phạm Thành Lâm (MSSV: 25127086)</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <span id="token-status-badge" class="status-badge badge-demo">● Chế độ Demo (Chưa có Token)</span>
+      <button id="open-token-btn" class="btn-primary">🔑 Cấu hình HF Token</button>
+    </div>
+  </header>
+
+  <!-- Demo Warning Banner -->
+  <div id="demo-banner" class="demo-banner">
+    <span>
+      ⚠️ Đang chạy ở <strong>Chế độ Demo</strong> vì chưa nhập Hugging Face Access Token.
+      Nhập token miễn phí từ <strong>huggingface.co/settings/tokens</strong> để gọi mô hình AI thực tế.
+    </span>
+    <button id="banner-token-btn" class="btn-amber">Nhập Token ngay</button>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <nav class="tab-nav" role="tablist">
+    <button class="tab-btn active" data-tab="chat" role="tab" aria-selected="true">
+      💬 AI Chat Assistant (LLM)
+    </button>
+    <button class="tab-btn" data-tab="nlp" role="tab" aria-selected="false">
+      📊 Phân tích Cảm xúc &amp; Phân loại
+    </button>
+    <button class="tab-btn" data-tab="summarize" role="tab" aria-selected="false">
+      📝 Tóm tắt Văn bản
+    </button>
+    <button class="tab-btn" data-tab="image" role="tab" aria-selected="false">
+      🎨 Tạo Ảnh AI (Text-to-Image)
+    </button>
+  </nav>
+
+  <main class="container">
+    <!-- =====================================================
+         TAB 1: AI CHAT ASSISTANT (HF Router Chat Completions)
+         ===================================================== -->
+    <section id="tab-chat" class="tab-panel active">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>💬 Trợ lý AI Đa năng (Hugging Face Router API)</h2>
+            <p class="muted">Endpoint: <code>https://router.huggingface.co/v1/chat/completions</code></p>
+          </div>
+          <div class="controls-inline">
+            <select id="chat-model" title="Chọn mô hình LLM">
+              <option value="Qwen/Qwen2.5-7B-Instruct">Qwen 2.5 7B Instruct (Tốt tiếng Việt)</option>
+              <option value="meta-llama/Llama-3.1-8B-Instruct">Llama 3.1 8B Instruct</option>
+              <option value="mistralai/Mistral-7B-Instruct-v0.3">Mistral 7B Instruct v0.3</option>
+              <option value="google/gemma-2-9b-it">Gemma 2 9B IT</option>
+            </select>
+            <select id="chat-persona" title="Vai trò trợ lý">
+              <option value="general">Vai trò: Trợ lý học tập CNTT</option>
+              <option value="english">Vai trò: Gia sư tiếng Anh / IELTS</option>
+              <option value="code">Vai trò: Reviewer mã nguồn</option>
+            </select>
+            <button id="clear-chat-btn" class="btn-outline-dark">🗑 Xóa hội thoại</button>
+          </div>
+        </div>
+
+        <div class="sample-bar">
+          <span class="sample-label">Gợi ý nhanh:</span>
+          <button class="chip chat-sample" data-prompt="Giải thích ngắn gọn REST API và HTTP Status Code 200, 401, 403, 503 bằng tiếng Việt dễ hiểu.">
+            Giải thích REST API
+          </button>
+          <button class="chip chat-sample" data-prompt="Viết 1 đoạn văn tiếng Anh khoảng 80 từ về lợi ích của AI mã nguồn mở, kèm 3 từ vựng hay.">
+            Luyện viết tiếng Anh
+          </button>
+          <button class="chip chat-sample" data-prompt="So sánh nhanh giữa thuật toán BFS và DFS kèm độ phức tạp thời gian.">
+            So sánh BFS vs DFS
+          </button>
+        </div>
+
+        <div id="chat-messages" class="chat-box">
+          <div class="chat-msg assistant">
+            <div class="msg-role">🤗 HF Assistant</div>
+            <div class="msg-body">
+              Xin chào! Mình là trợ lý AI chạy trên <strong>Hugging Face Inference Router</strong>.
+              Hãy chọn mô hình phía trên và đặt câu hỏi bất kỳ để thử nghiệm gọi API.
+            </div>
+          </div>
+        </div>
+
+        <div id="chat-error" class="error-banner hidden"></div>
+
+        <form id="chat-form" class="chat-input-row">
+          <textarea
+            id="chat-input"
+            rows="2"
+            placeholder="Nhập câu hỏi của bạn (Enter để gửi, Shift+Enter để xuống dòng)..."
+            required
+          ></textarea>
+          <button type="submit" id="chat-send-btn" class="btn-primary">Gửi ↵</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         TAB 2: SENTIMENT ANALYSIS & ZERO-SHOT CLASSIFICATION
+         ===================================================== -->
+    <section id="tab-nlp" class="tab-panel">
+      <div class="two-col-grid">
+        <!-- Sentiment Analysis -->
+        <div class="panel-card">
+          <h2>😊 Phân tích Cảm xúc (Sentiment Analysis)</h2>
+          <p class="muted mb-10">
+            Model: <code>distilbert/distilbert-base-uncased-finetuned-sst-2-english</code>
+          </p>
+
+          <div class="sample-bar">
+            <button class="chip sentiment-sample" data-text="This open-source API is super fast, well-documented, and made our web project awesome!">
+              Mẫu tích cực
+            </button>
+            <button class="chip sentiment-sample" data-text="The server kept timing out and the documentation was completely outdated and confusing.">
+              Mẫu tiêu cực
+            </button>
+          </div>
+
+          <textarea
+            id="sentiment-input"
+            rows="4"
+            placeholder="Nhập câu tiếng Anh cần phân tích cảm xúc (tích cực / tiêu cực)..."
+          ></textarea>
+
+          <div class="action-row">
+            <button id="run-sentiment-btn" class="btn-primary">Phân tích cảm xúc</button>
+            <span id="sentiment-status" class="inline-status"></span>
+          </div>
+
+          <div id="sentiment-error" class="error-banner hidden"></div>
+          <div id="sentiment-result" class="result-box hidden"></div>
+
+          <details id="sentiment-raw-wrap" class="raw-json hidden">
+            <summary>Xem Raw JSON Response từ Hugging Face</summary>
+            <pre id="sentiment-raw"></pre>
+          </details>
+        </div>
+
+        <!-- Zero-Shot Classification -->
+        <div class="panel-card">
+          <h2>🏷️ Phân loại Chủ đề Tự do (Zero-Shot)</h2>
+          <p class="muted mb-10">
+            Model: <code>facebook/bart-large-mnli</code>
+          </p>
+
+          <div class="sample-bar">
+            <button
+              class="chip zeroshot-sample"
+              data-text="Universities are integrating open-source AI models into software engineering labs to help students build real-world web apps."
+              data-labels="Technology, Education, Finance, Sports, Healthcare"
+            >
+              Mẫu Công nghệ &amp; Giáo dục
+            </button>
+            <button
+              class="chip zeroshot-sample"
+              data-text="The striker scored a dramatic 90th-minute winning goal to secure the championship trophy."
+              data-labels="Sports, Politics, Music, Technology, Travel"
+            >
+              Mẫu Thể thao
+            </button>
+          </div>
+
+          <textarea
+            id="zeroshot-input"
+            rows="3"
+            placeholder="Nhập đoạn văn bản cần phân loại..."
+          ></textarea>
+
+          <label class="field-label" for="zeroshot-labels">Các nhãn chủ đề (ngăn cách bằng dấu phẩy):</label>
+          <input
+            type="text"
+            id="zeroshot-labels"
+            class="text-input"
+            value="Technology, Education, Business, Sports, Health"
+          />
+
+          <div class="action-row">
+            <button id="run-zeroshot-btn" class="btn-primary">Phân loại chủ đề</button>
+            <span id="zeroshot-status" class="inline-status"></span>
+          </div>
+
+          <div id="zeroshot-error" class="error-banner hidden"></div>
+          <div id="zeroshot-result" class="result-box hidden"></div>
+
+          <details id="zeroshot-raw-wrap" class="raw-json hidden">
+            <summary>Xem Raw JSON Response từ Hugging Face</summary>
+            <pre id="zeroshot-raw"></pre>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         TAB 3: TEXT SUMMARIZATION
+         ===================================================== -->
+    <section id="tab-summarize" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>📝 Tóm tắt Văn bản Tự động (Summarization)</h2>
+            <p class="muted">Model: <code>facebook/bart-large-cnn</code></p>
+          </div>
+          <div class="controls-inline">
+            <label class="muted" for="sum-max-len">Độ dài tối đa:</label>
+            <select id="sum-max-len">
+              <option value="80">Ngắn (~80 tokens)</option>
+              <option value="130" selected>Vừa (~130 tokens)</option>
+              <option value="200">Chi tiết (~200 tokens)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="sample-bar">
+          <span class="sample-label">Văn bản mẫu:</span>
+          <button
+            class="chip sum-sample"
+            data-text="Hugging Face is an open-source artificial intelligence platform that hosts hundreds of thousands of pretrained machine learning models, datasets, and demo applications. Developers and researchers use the Hugging Face Inference API to integrate natural language processing, computer vision, and audio models into web and mobile applications using simple HTTP requests without managing expensive GPU servers. By providing standardized endpoints and a collaborative community, Hugging Face has significantly lowered the barrier to building intelligent software products."
+          >
+            Bài viết về Hugging Face
+          </button>
+          <button
+            class="chip sum-sample"
+            data-text="Cloud computing has transformed modern software development by allowing teams to rent scalable computing power, storage, and managed APIs on demand instead of purchasing physical servers. Students and startups can deploy full-stack applications globally within minutes, pay only for the resources they consume, and focus their energy on user experience and core product logic rather than hardware maintenance."
+          >
+            Bài viết về Cloud Computing
+          </button>
+        </div>
+
+        <div class="two-col-grid">
+          <div>
+            <label class="field-label" for="sum-input">Văn bản gốc (tiếng Anh, nên dài hơn 40 từ):</label>
+            <textarea
+              id="sum-input"
+              rows="8"
+              placeholder="Dán bài báo hoặc đoạn văn dài cần tóm tắt vào đây..."
+            ></textarea>
+            <div class="action-row">
+              <button id="run-sum-btn" class="btn-primary">Tóm tắt văn bản</button>
+              <span id="sum-word-count" class="muted">0 từ</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="panel-header compact">
+              <label class="field-label">Kết quả tóm tắt:</label>
+              <button id="copy-sum-btn" class="btn-outline-dark">📋 Sao chép</button>
+            </div>
+            <div id="sum-output" class="summary-output">
+              <span class="muted">Bản tóm tắt sẽ hiển thị tại đây...</span>
+            </div>
+            <div id="sum-stats" class="stats-bar hidden"></div>
+            <div id="sum-error" class="error-banner hidden"></div>
+            <details id="sum-raw-wrap" class="raw-json hidden">
+              <summary>Xem Raw JSON Response từ Hugging Face</summary>
+              <pre id="sum-raw"></pre>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         TAB 4: TEXT-TO-IMAGE STUDIO
+         ===================================================== -->
+    <section id="tab-image" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🎨 Tạo Ảnh AI từ Mô tả (Text-to-Image)</h2>
+            <p class="muted">Endpoint: <code>https://router.huggingface.co/hf-inference/models/...</code></p>
+          </div>
+          <select id="image-model" title="Chọn mô hình tạo ảnh">
+            <option value="black-forest-labs/FLUX.1-schnell">FLUX.1-schnell (Nhanh &amp; Nét)</option>
+            <option value="stabilityai/stable-diffusion-xl-base-1.0">Stable Diffusion XL 1.0</option>
+          </select>
+        </div>
+
+        <div class="sample-bar">
+          <span class="sample-label">Prompt mẫu:</span>
+          <button class="chip img-sample" data-prompt="A cozy futuristic software developer desk in Ho Chi Minh City at night, glowing mechanical keyboard, rain on window, cyberpunk warm lighting, ultra detailed">
+            Góc làm việc lập trình viên
+          </button>
+          <button class="chip img-sample" data-prompt="A cute corgi puppy wearing tiny glasses coding on a laptop in a sunny cafe, digital illustration, studio ghibli style">
+            Corgi lập trình (Ghibli)
+          </button>
+          <button class="chip img-sample" data-prompt="Minimalist isometric 3D illustration of cloud servers and glowing AI neural network nodes, soft blue and white palette">
+            Minh họa Cloud AI 3D
+          </button>
+        </div>
+
+        <div class="img-prompt-row">
+          <input
+            type="text"
+            id="image-prompt"
+            class="text-input"
+            placeholder="Nhập mô tả hình ảnh bằng tiếng Anh (VD: A serene mountain lake at sunrise, watercolor art)..."
+          />
+          <button id="run-image-btn" class="btn-primary">✨ Tạo ảnh</button>
+        </div>
+
+        <div id="image-status" class="inline-status mt-8"></div>
+        <div id="image-error" class="error-banner hidden"></div>
+
+        <div id="image-stage" class="image-stage hidden">
+          <img id="generated-img" alt="AI Generated Image" />
+          <div class="image-actions">
+            <span id="image-meta" class="muted"></span>
+            <a id="download-img-btn" class="btn-primary" download="hf-ai-studio-image.png">⬇ Tải ảnh PNG</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lịch sử gọi API (Request History) -->
+    <section class="panel-card history-card">
+      <div class="panel-header">
+        <h2>🕒 Nhật ký gọi Hugging Face API (<span id="log-count">0</span>)</h2>
+        <button id="clear-logs-btn" class="btn-outline-dark">🗑 Xóa nhật ký</button>
+      </div>
+      <ul id="api-log-list" class="log-list">
+        <li class="muted">Chưa có yêu cầu API nào được ghi nhận.</li>
+      </ul>
+    </section>
+  </main>
+
+  <!-- Modal cấu hình Hugging Face Access Token -->
+  <div id="token-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Cấu hình Hugging Face Access Token</h3>
+        <button id="close-modal-btn" class="close-btn">&times;</button>
+      </div>
+      <ol class="token-steps">
+        <li>Đăng nhập <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a>.</li>
+        <li>Bấm <strong>Create new token</strong> → chọn loại <strong>Fine-grained</strong> (hoặc Read).</li>
+        <li>Tích chọn quyền <strong>Inference → Make calls to Inference Providers</strong> rồi bấm Create.</li>
+        <li>Dán chuỗi bắt đầu bằng <code>hf_...</code> vào ô dưới đây (chỉ lưu cục bộ trong <code>localStorage</code>).</li>
+      </ol>
+      <input
+        type="password"
+        id="hf-token-input"
+        class="text-input"
+        placeholder="hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      />
+      <div class="modal-actions">
+        <button id="clear-token-btn" class="btn-outline-dark">Dùng chế độ Demo</button>
+        <button id="save-token-btn" class="btn-primary">Lưu &amp; Kích hoạt Live API</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <footer class="app-footer">
+    <p>
+      Lab 08 — Hugging Face API Integration | Sinh viên: <strong>Phạm Thành Lâm</strong> (MSSV: <strong>25127086</strong>)
+    </p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
