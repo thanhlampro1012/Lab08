@@ -82,5 +82,36 @@ Tôi cam đoan đã đọc hiểu toàn bộ mã nguồn đã nộp và chịu h
 ## 5. Git Commit History (Lịch sử Commit Git)
 
 ```text
-[Dán kết quả chạy lệnh: git log --stat --pretty=format:"%h - %an (%ad): %s" --date=short vào đây]
+2083f8c - Phạm Thành Lâm (2026-12-03): docs: add Lab 08 report
+ Lab08_Report.md | 86 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 86 insertions(+)
+
+3deff4f - Phạm Thành Lâm (2026-12-03): feat: switch to Hugging Face Hub REST API and Transformers.js for free client-side inference
+ README.md  |  20 +-
+ app.js     | 774 +++++++++++++++++++------------------------------------------
+ index.html | 421 ++++++++++++++-------------------
+ styles.css | 323 +++++++++-----------------
+ 4 files changed, 532 insertions(+), 1006 deletions(-)
+
+c4cb44b - Phạm Thành Lâm (2026-12-03): fix: fetch live supported models from Hugging Face Router /v1/models
+ index.html | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+ec19aa8 - Phạm Thành Lâm (2026-12-03): fix: fetch live supported chat models from Hugging Face Router /v1/models
+ app.js | 83 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 83 insertions(+)
+
+e734b2c - Phạm Thành Lâm (2026-12-03): feat: integrate Hugging Face Router API for LLM chat, NLP, summarization, and text-to-image
+ app.js | 703 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 703 insertions(+)
+
+d8673c5 - Phạm Thành Lâm (2026-12-03): feat: build multi-tab AI studio UI, token modal, and API log panel
+ index.html | 380 ++++++++++++++++++++++++++++++++++
+ styles.css | 676 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 1056 insertions(+)
+
+3dd748b - Phạm Thành Lâm (2026-12-03): chore: initialize HF AI Studio project structure for Lab 08
+ .gitignore |  4 ++++
+ README.md  | 18 ++++++++++++++++++
+ 2 files changed, 22 insertions(+)
 ```
