@@ -45,6 +45,7 @@ const dom = {
 
   // Chat
   chatModel: document.getElementById("chat-model"),
+  refreshModelsBtn: document.getElementById("refresh-models-btn"),
   chatPersona: document.getElementById("chat-persona"),
   clearChatBtn: document.getElementById("clear-chat-btn"),
   chatMessages: document.getElementById("chat-messages"),
@@ -195,6 +196,13 @@ function parseHfError(status, payloadText) {
   if (status === 503) {
     return `Lỗi 503: Mô hình đang khởi động (Cold Start). Vui lòng đợi 10–20 giây rồi bấm thử lại. (${detail})`;
   }
+  if (status === 400 && /not supported by any provider/i.test(String(detail))) {
+    return (
+      `Lỗi 400: Mô hình này chưa có provider hỗ trợ trên tài khoản của bạn. ` +
+      `Hãy bấm nút "🔄 Tải model khả dụng" phía trên để lấy đúng danh sách model dùng được, ` +
+      `hoặc bật thêm Inference Providers tại huggingface.co/settings/inference-providers.`
+    );
+  }
   if (status === 429) {
     return "Lỗi 429: Đã chạm giới hạn lượt gọi miễn phí tạm thời. Vui lòng thử lại sau ít phút.";
   }
@@ -216,6 +224,75 @@ async function callHfJson(url, bodyObj) {
     throw new Error(parseHfError(response.status, text));
   }
   return response.json();
+}
+
+// =========================================================
+// 3.5. Tự động tải danh sách LLM khả dụng từ HF Router (/v1/models)
+// =========================================================
+async function loadAvailableChatModels(silent = false) {
+  if (!state.token) {
+    if (!silent) showToast("Vui lòng nhập Hugging Face Token trước khi tải danh sách model.");
+    return;
+  }
+
+  dom.refreshModelsBtn.disabled = true;
+  const origLabel = dom.refreshModelsBtn.textContent;
+  dom.refreshModelsBtn.textContent = "⏳ Đang tải...";
+
+  try {
+    const res = await fetch(`${HF_ROUTER_BASE}/v1/models`, {
+      headers: { Authorization: `Bearer ${state.token}` },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const payload = await res.json();
+    const allModels = Array.isArray(payload.data) ? payload.data : [];
+
+    // Ưu tiên các model có provider khả dụng và phổ biến (Qwen, Llama, Gemma, DeepSeek, SmolLM, Mistral)
+    const chatCandidates = allModels.filter((m) => {
+      const id = (m.id || "").toLowerCase();
+      const hasProviders = !Array.isArray(m.providers) || m.providers.some((p) => p.status === "live");
+      return hasProviders && !id.includes("embed") && !id.includes("whisper") && !id.includes("flux");
+    });
+
+    const preferredKeywords = ["qwen", "llama", "smollm", "deepseek", "gemma", "mistral"];
+    chatCandidates.sort((a, b) => {
+      const score = (id) => {
+        const l = id.toLowerCase();
+        const idx = preferredKeywords.findIndex((k) => l.includes(k));
+        return idx === -1 ? 99 : idx;
+      };
+      return score(a.id) - score(b.id);
+    });
+
+    const topModels = chatCandidates.slice(0, 30);
+    if (!topModels.length) {
+      if (!silent) showToast("Chưa tìm thấy model khả dụng. Hãy bật Inference Providers trên Hugging Face.");
+      return;
+    }
+
+    const previousVal = dom.chatModel.value;
+    dom.chatModel.innerHTML = "";
+    topModels.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      const liveProviders = Array.isArray(m.providers)
+        ? m.providers.filter((p) => p.status === "live").map((p) => p.provider).slice(0, 2).join(", ")
+        : "";
+      opt.textContent = liveProviders ? `${m.id} (${liveProviders})` : m.id;
+      dom.chatModel.appendChild(opt);
+    });
+
+    if (topModels.some((m) => m.id === previousVal)) {
+      dom.chatModel.value = previousVal;
+    }
+
+    if (!silent) showToast(`Đã tải ${topModels.length} model khả dụng từ Hugging Face!`);
+  } catch (err) {
+    if (!silent) showToast(`Không tải được danh sách model (${err.message}).`);
+  } finally {
+    dom.refreshModelsBtn.disabled = false;
+    dom.refreshModelsBtn.textContent = origLabel;
+  }
 }
 
 // =========================================================
@@ -677,7 +754,10 @@ dom.saveTokenBtn.addEventListener("click", () => {
   updateTokenUI();
   closeTokenModal();
   showToast("Đã lưu Hugging Face Access Token!");
+  loadAvailableChatModels(false);
 });
+
+dom.refreshModelsBtn.addEventListener("click", () => loadAvailableChatModels(false));
 
 dom.clearTokenBtn.addEventListener("click", () => {
   state.token = "";
@@ -700,4 +780,7 @@ dom.clearLogsBtn.addEventListener("click", () => {
 (function init() {
   updateTokenUI();
   renderLogs();
+  if (state.token) {
+    loadAvailableChatModels(true);
+  }
 })();
