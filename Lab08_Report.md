@@ -35,7 +35,7 @@ Trong quá trình phát triển ban đầu với **Hugging Face Inference Router
 
 ### 2.1. Cấu trúc thư mục
 ```text
-Lab08_HF_AI_Studio/
+25127086_W08_01/
 ├── index.html       # Giao diện 4 tab chức năng, khung Raw JSON và Nhật ký API
 ├── styles.css       # Định dạng giao diện responsive hiện đại (Grid/Flexbox)
 ├── app.js           # Logic gọi HF Hub REST API và nạp pipeline @huggingface/transformers
@@ -73,7 +73,7 @@ Trong quá trình thực hiện bài Lab 08, tôi có sử dụng công cụ AI 
   * Tự tạo tài khoản, kiểm thử token/provider trên Hugging Face và xác nhận lỗi `HTTP 402` thực tế trên DevTools.
   * Tự triển khai chạy dự án bằng VS Code Live Server, kiểm thử tất cả 4 tab chức năng với dữ liệu mẫu và văn bản tự nhập.
   * Tự quản lý mã nguồn bằng Git, đẩy các commit lên GitHub và quay video trình diễn sản phẩm thực tế.
-  * Rà soát bộ cục toàn dự án và báo cáo
+  * Rà soát bố cục toàn dự án và báo cáo.
 
 Tôi cam đoan đã đọc hiểu toàn bộ mã nguồn đã nộp và chịu hoàn toàn trách nhiệm về bài làm của mình.
 

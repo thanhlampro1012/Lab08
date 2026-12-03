@@ -13,6 +13,6 @@
    - **Tóm tắt văn bản (Summarization):** `Xenova/distilbart-cnn-6-6`
 
 ## Cách chạy qua VS Code Live Server
-1. Mở thư mục `Lab08_HF_AI_Studio` bằng **Visual Studio Code**.
+1. Mở thư mục `25127086_W08_01` bằng **Visual Studio Code**.
 2. Mở file `index.html` và bấm nút **Go Live** ở góc dưới bên phải.
 3. Không cần nhập Token hay Credit — toàn bộ 4 tab đều hoạt động trực tiếp ngay lập tức.
