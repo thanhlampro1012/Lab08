@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>HF AI Studio — Hugging Face Inference API (Lab 08)</title>
+  <title>HF AI Studio — Hugging Face Hub API &amp; Transformers.js (Lab 08)</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -14,230 +14,230 @@
       <span class="brand-icon">🤗</span>
       <div>
         <h1>HF AI Studio</h1>
-        <p class="subtitle">Tích hợp Hugging Face Inference API — SV: Phạm Thành Lâm (MSSV: 25127086)</p>
+        <p class="subtitle">Hugging Face Hub REST API + Transformers.js (Miễn phí 100%, không cần Credit) — SV: Phạm Thành Lâm (25127086)</p>
       </div>
     </div>
 
     <div class="header-actions">
-      <span id="token-status-badge" class="status-badge badge-demo">● Chế độ Demo (Chưa có Token)</span>
-      <button id="open-token-btn" class="btn-primary">🔑 Cấu hình HF Token</button>
+      <span class="status-badge badge-live">● Live API — 0 Credit / No 402</span>
     </div>
   </header>
 
-  <!-- Demo Warning Banner -->
-  <div id="demo-banner" class="demo-banner">
-    <span>
-      ⚠️ Đang chạy ở <strong>Chế độ Demo</strong> vì chưa nhập Hugging Face Access Token.
-      Nhập token miễn phí từ <strong>huggingface.co/settings/tokens</strong> để gọi mô hình AI thực tế.
-    </span>
-    <button id="banner-token-btn" class="btn-amber">Nhập Token ngay</button>
-  </div>
-
   <!-- Navigation Tabs -->
   <nav class="tab-nav" role="tablist">
-    <button class="tab-btn active" data-tab="chat" role="tab" aria-selected="true">
-      💬 AI Chat Assistant (LLM)
+    <button class="tab-btn active" data-tab="hub" role="tab" aria-selected="true">
+      🔍 Khám phá Model (HF Hub API)
     </button>
-    <button class="tab-btn" data-tab="nlp" role="tab" aria-selected="false">
-      📊 Phân tích Cảm xúc &amp; Phân loại
+    <button class="tab-btn" data-tab="sentiment" role="tab" aria-selected="false">
+      😊 Phân tích Cảm xúc (Transformers.js)
+    </button>
+    <button class="tab-btn" data-tab="zeroshot" role="tab" aria-selected="false">
+      🏷️ Phân loại Chủ đề (Zero-Shot)
     </button>
     <button class="tab-btn" data-tab="summarize" role="tab" aria-selected="false">
-      📝 Tóm tắt Văn bản
-    </button>
-    <button class="tab-btn" data-tab="image" role="tab" aria-selected="false">
-      🎨 Tạo Ảnh AI (Text-to-Image)
+      📝 Tóm tắt Văn bản (Summarization)
     </button>
   </nav>
 
   <main class="container">
     <!-- =====================================================
-         TAB 1: AI CHAT ASSISTANT (HF Router Chat Completions)
+         TAB 1: HUGGING FACE HUB REST API (MODELS EXPLORER)
          ===================================================== -->
-    <section id="tab-chat" class="tab-panel active">
+    <section id="tab-hub" class="tab-panel active">
       <div class="panel-card">
         <div class="panel-header">
           <div>
-            <h2>💬 Trợ lý AI Đa năng (Hugging Face Router API)</h2>
-            <p class="muted">Endpoint: <code>https://router.huggingface.co/v1/chat/completions</code></p>
+            <h2>🔍 Khám phá &amp; So sánh Mô hình AI (Hugging Face Hub API)</h2>
+            <p class="muted">Endpoint: <code>https://huggingface.co/api/models</code> — Truy vấn trực tiếp dữ liệu thật từ Hugging Face Hub</p>
           </div>
-          <div class="controls-inline">
-            <select id="chat-model" title="Chọn mô hình LLM">
-              <option value="meta-llama/Llama-3.1-8B-Instruct">Llama 3.1 8B Instruct</option>
-              <option value="Qwen/Qwen2.5-72B-Instruct">Qwen 2.5 72B Instruct (Tốt tiếng Việt)</option>
-              <option value="Qwen/Qwen3-8B">Qwen 3 8B</option>
-              <option value="HuggingFaceTB/SmolLM3-3B">SmolLM3 3B (HF Inference)</option>
-              <option value="deepseek-ai/DeepSeek-R1-Distill-Qwen-7B">DeepSeek R1 Distill Qwen 7B</option>
-              <option value="Qwen/Qwen2.5-7B-Instruct">Qwen 2.5 7B Instruct</option>
-            </select>
-            <button id="refresh-models-btn" type="button" class="btn-outline-dark" title="Tải danh sách model đang được provider của bạn hỗ trợ">
-              🔄 Tải model khả dụng
-            </button>
-            <select id="chat-persona" title="Vai trò trợ lý">
-              <option value="general">Vai trò: Trợ lý học tập CNTT</option>
-              <option value="english">Vai trò: Gia sư tiếng Anh / IELTS</option>
-              <option value="code">Vai trò: Reviewer mã nguồn</option>
-            </select>
-            <button id="clear-chat-btn" class="btn-outline-dark">🗑 Xóa hội thoại</button>
+        </div>
+
+        <form id="hub-search-form" class="hub-controls">
+          <input
+            type="text"
+            id="hub-query"
+            class="text-input"
+            placeholder="Tìm theo tên model (VD: qwen, llama, bert, whisper, flux)..."
+          />
+          <select id="hub-task" title="Lọc theo tác vụ AI">
+            <option value="">Tất cả tác vụ (All Tasks)</option>
+            <option value="text-generation">Text Generation (LLM)</option>
+            <option value="text-classification">Text Classification (NLP)</option>
+            <option value="summarization">Summarization</option>
+            <option value="translation">Translation</option>
+            <option value="text-to-image">Text-to-Image</option>
+            <option value="automatic-speech-recognition">Speech Recognition (ASR)</option>
+          </select>
+          <select id="hub-sort" title="Sắp xếp theo">
+            <option value="downloads" selected>Lượt tải nhiều nhất</option>
+            <option value="likes">Lượt thích nhiều nhất</option>
+            <option value="lastModified">Mới cập nhật nhất</option>
+          </select>
+          <button type="submit" id="hub-search-btn" class="btn-primary">Tìm kiếm</button>
+        </form>
+
+        <div class="sample-bar">
+          <span class="sample-label">Tìm nhanh:</span>
+          <button type="button" class="chip hub-quick" data-q="qwen" data-task="text-generation">Qwen LLM</button>
+          <button type="button" class="chip hub-quick" data-q="llama" data-task="text-generation">Llama</button>
+          <button type="button" class="chip hub-quick" data-q="distilbert" data-task="text-classification">DistilBERT</button>
+          <button type="button" class="chip hub-quick" data-q="bart" data-task="summarization">BART Summarizer</button>
+          <button type="button" class="chip hub-quick" data-q="flux" data-task="text-to-image">FLUX Image</button>
+        </div>
+
+        <div id="hub-status" class="inline-status mb-10"></div>
+        <div id="hub-error" class="error-banner hidden"></div>
+
+        <div id="hub-results" class="model-grid"></div>
+
+        <details id="hub-raw-wrap" class="raw-json hidden">
+          <summary>Xem Raw JSON Response từ Hugging Face Hub API</summary>
+          <pre id="hub-raw"></pre>
+        </details>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         TAB 2: SENTIMENT ANALYSIS (TRANSFORMERS.JS)
+         ===================================================== -->
+    <section id="tab-sentiment" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>😊 Phân tích Cảm xúc (Hugging Face Transformers.js)</h2>
+            <p class="muted">
+              Model: <code>Xenova/distilbert-base-uncased-finetuned-sst-2-english</code> (Tải trọng số trực tiếp từ <code>huggingface.co</code> &amp; chạy trên trình duyệt)
+            </p>
           </div>
+          <span id="sent-model-badge" class="mini-badge">Chưa nạp model</span>
         </div>
 
         <div class="sample-bar">
-          <span class="sample-label">Gợi ý nhanh:</span>
-          <button class="chip chat-sample" data-prompt="Giải thích ngắn gọn REST API và HTTP Status Code 200, 401, 403, 503 bằng tiếng Việt dễ hiểu.">
-            Giải thích REST API
+          <span class="sample-label">Câu mẫu:</span>
+          <button class="chip sentiment-sample" data-text="This open-source Hugging Face library is fast, free, and made our web project awesome!">
+            Mẫu Tích cực (Positive)
           </button>
-          <button class="chip chat-sample" data-prompt="Viết 1 đoạn văn tiếng Anh khoảng 80 từ về lợi ích của AI mã nguồn mở, kèm 3 từ vựng hay.">
-            Luyện viết tiếng Anh
+          <button class="chip sentiment-sample" data-text="The server kept crashing and the documentation was completely outdated and frustrating.">
+            Mẫu Tiêu cực (Negative)
           </button>
-          <button class="chip chat-sample" data-prompt="So sánh nhanh giữa thuật toán BFS và DFS kèm độ phức tạp thời gian.">
-            So sánh BFS vs DFS
+          <button class="chip sentiment-sample" data-text="The user interface looks clean, although the initial model download took a few seconds.">
+            Mẫu Hỗn hợp
           </button>
         </div>
 
-        <div id="chat-messages" class="chat-box">
-          <div class="chat-msg assistant">
-            <div class="msg-role">🤗 HF Assistant</div>
-            <div class="msg-body">
-              Xin chào! Mình là trợ lý AI chạy trên <strong>Hugging Face Inference Router</strong>.
-              Hãy chọn mô hình phía trên và đặt câu hỏi bất kỳ để thử nghiệm gọi API.
-            </div>
-          </div>
+        <textarea
+          id="sentiment-input"
+          rows="4"
+          placeholder="Nhập câu tiếng Anh cần phân tích cảm xúc..."
+        ></textarea>
+
+        <div class="action-row">
+          <button id="run-sentiment-btn" class="btn-primary">Phân tích cảm xúc</button>
+          <span id="sentiment-status" class="inline-status"></span>
         </div>
 
-        <div id="chat-error" class="error-banner hidden"></div>
+        <div id="sentiment-progress-wrap" class="progress-wrap hidden">
+          <div class="progress-label" id="sentiment-progress-text">Đang tải model từ Hugging Face...</div>
+          <div class="bar-track"><div id="sentiment-progress-bar" class="bar-fill" style="width: 0%"></div></div>
+        </div>
 
-        <form id="chat-form" class="chat-input-row">
-          <textarea
-            id="chat-input"
-            rows="2"
-            placeholder="Nhập câu hỏi của bạn (Enter để gửi, Shift+Enter để xuống dòng)..."
-            required
-          ></textarea>
-          <button type="submit" id="chat-send-btn" class="btn-primary">Gửi ↵</button>
-        </form>
+        <div id="sentiment-error" class="error-banner hidden"></div>
+        <div id="sentiment-result" class="result-box hidden"></div>
+
+        <details id="sentiment-raw-wrap" class="raw-json hidden">
+          <summary>Xem Raw JSON Output từ Mô hình Hugging Face</summary>
+          <pre id="sentiment-raw"></pre>
+        </details>
       </div>
     </section>
 
     <!-- =====================================================
-         TAB 2: SENTIMENT ANALYSIS & ZERO-SHOT CLASSIFICATION
+         TAB 3: ZERO-SHOT CLASSIFICATION (TRANSFORMERS.JS)
          ===================================================== -->
-    <section id="tab-nlp" class="tab-panel">
-      <div class="two-col-grid">
-        <!-- Sentiment Analysis -->
-        <div class="panel-card">
-          <h2>😊 Phân tích Cảm xúc (Sentiment Analysis)</h2>
-          <p class="muted mb-10">
-            Model: <code>distilbert/distilbert-base-uncased-finetuned-sst-2-english</code>
-          </p>
-
-          <div class="sample-bar">
-            <button class="chip sentiment-sample" data-text="This open-source API is super fast, well-documented, and made our web project awesome!">
-              Mẫu tích cực
-            </button>
-            <button class="chip sentiment-sample" data-text="The server kept timing out and the documentation was completely outdated and confusing.">
-              Mẫu tiêu cực
-            </button>
+    <section id="tab-zeroshot" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🏷️ Phân loại Chủ đề Tự do (Zero-Shot Classification)</h2>
+            <p class="muted">
+              Model: <code>Xenova/mobilebert-uncased-mnli</code> (Nhẹ, tốc độ cao, tải trực tiếp từ <code>huggingface.co</code>)
+            </p>
           </div>
-
-          <textarea
-            id="sentiment-input"
-            rows="4"
-            placeholder="Nhập câu tiếng Anh cần phân tích cảm xúc (tích cực / tiêu cực)..."
-          ></textarea>
-
-          <div class="action-row">
-            <button id="run-sentiment-btn" class="btn-primary">Phân tích cảm xúc</button>
-            <span id="sentiment-status" class="inline-status"></span>
-          </div>
-
-          <div id="sentiment-error" class="error-banner hidden"></div>
-          <div id="sentiment-result" class="result-box hidden"></div>
-
-          <details id="sentiment-raw-wrap" class="raw-json hidden">
-            <summary>Xem Raw JSON Response từ Hugging Face</summary>
-            <pre id="sentiment-raw"></pre>
-          </details>
+          <span id="zs-model-badge" class="mini-badge">Chưa nạp model</span>
         </div>
 
-        <!-- Zero-Shot Classification -->
-        <div class="panel-card">
-          <h2>🏷️ Phân loại Chủ đề Tự do (Zero-Shot)</h2>
-          <p class="muted mb-10">
-            Model: <code>facebook/bart-large-mnli</code>
-          </p>
-
-          <div class="sample-bar">
-            <button
-              class="chip zeroshot-sample"
-              data-text="Universities are integrating open-source AI models into software engineering labs to help students build real-world web apps."
-              data-labels="Technology, Education, Finance, Sports, Healthcare"
-            >
-              Mẫu Công nghệ &amp; Giáo dục
-            </button>
-            <button
-              class="chip zeroshot-sample"
-              data-text="The striker scored a dramatic 90th-minute winning goal to secure the championship trophy."
-              data-labels="Sports, Politics, Music, Technology, Travel"
-            >
-              Mẫu Thể thao
-            </button>
-          </div>
-
-          <textarea
-            id="zeroshot-input"
-            rows="3"
-            placeholder="Nhập đoạn văn bản cần phân loại..."
-          ></textarea>
-
-          <label class="field-label" for="zeroshot-labels">Các nhãn chủ đề (ngăn cách bằng dấu phẩy):</label>
-          <input
-            type="text"
-            id="zeroshot-labels"
-            class="text-input"
-            value="Technology, Education, Business, Sports, Health"
-          />
-
-          <div class="action-row">
-            <button id="run-zeroshot-btn" class="btn-primary">Phân loại chủ đề</button>
-            <span id="zeroshot-status" class="inline-status"></span>
-          </div>
-
-          <div id="zeroshot-error" class="error-banner hidden"></div>
-          <div id="zeroshot-result" class="result-box hidden"></div>
-
-          <details id="zeroshot-raw-wrap" class="raw-json hidden">
-            <summary>Xem Raw JSON Response từ Hugging Face</summary>
-            <pre id="zeroshot-raw"></pre>
-          </details>
+        <div class="sample-bar">
+          <span class="sample-label">Mẫu thử:</span>
+          <button
+            class="chip zeroshot-sample"
+            data-text="Universities are integrating open-source AI models into software engineering labs to help students build modern web applications."
+            data-labels="Technology, Education, Finance, Sports, Healthcare"
+          >
+            Công nghệ &amp; Giáo dục
+          </button>
+          <button
+            class="chip zeroshot-sample"
+            data-text="The striker scored a dramatic 90th-minute winning goal to secure the championship trophy for the team."
+            data-labels="Sports, Politics, Music, Technology, Travel"
+          >
+            Thể thao
+          </button>
         </div>
+
+        <textarea
+          id="zeroshot-input"
+          rows="3"
+          placeholder="Nhập đoạn văn bản tiếng Anh cần phân loại..."
+        ></textarea>
+
+        <label class="field-label" for="zeroshot-labels">Các nhãn chủ đề (ngăn cách bằng dấu phẩy):</label>
+        <input
+          type="text"
+          id="zeroshot-labels"
+          class="text-input"
+          value="Technology, Education, Business, Sports, Health"
+        />
+
+        <div class="action-row">
+          <button id="run-zeroshot-btn" class="btn-primary">Phân loại chủ đề</button>
+          <span id="zeroshot-status" class="inline-status"></span>
+        </div>
+
+        <div id="zs-progress-wrap" class="progress-wrap hidden">
+          <div class="progress-label" id="zs-progress-text">Đang tải model từ Hugging Face...</div>
+          <div class="bar-track"><div id="zs-progress-bar" class="bar-fill" style="width: 0%"></div></div>
+        </div>
+
+        <div id="zeroshot-error" class="error-banner hidden"></div>
+        <div id="zeroshot-result" class="result-box hidden"></div>
+
+        <details id="zeroshot-raw-wrap" class="raw-json hidden">
+          <summary>Xem Raw JSON Output từ Mô hình Hugging Face</summary>
+          <pre id="zeroshot-raw"></pre>
+        </details>
       </div>
     </section>
 
     <!-- =====================================================
-         TAB 3: TEXT SUMMARIZATION
+         TAB 4: TEXT SUMMARIZATION (TRANSFORMERS.JS)
          ===================================================== -->
     <section id="tab-summarize" class="tab-panel">
       <div class="panel-card">
         <div class="panel-header">
           <div>
             <h2>📝 Tóm tắt Văn bản Tự động (Summarization)</h2>
-            <p class="muted">Model: <code>facebook/bart-large-cnn</code></p>
+            <p class="muted">
+              Model: <code>Xenova/distilbart-cnn-6-6</code> (Tải trực tiếp từ <code>huggingface.co</code>, không tốn credit)
+            </p>
           </div>
-          <div class="controls-inline">
-            <label class="muted" for="sum-max-len">Độ dài tối đa:</label>
-            <select id="sum-max-len">
-              <option value="80">Ngắn (~80 tokens)</option>
-              <option value="130" selected>Vừa (~130 tokens)</option>
-              <option value="200">Chi tiết (~200 tokens)</option>
-            </select>
-          </div>
+          <span id="sum-model-badge" class="mini-badge">Chưa nạp model</span>
         </div>
 
         <div class="sample-bar">
           <span class="sample-label">Văn bản mẫu:</span>
           <button
             class="chip sum-sample"
-            data-text="Hugging Face is an open-source artificial intelligence platform that hosts hundreds of thousands of pretrained machine learning models, datasets, and demo applications. Developers and researchers use the Hugging Face Inference API to integrate natural language processing, computer vision, and audio models into web and mobile applications using simple HTTP requests without managing expensive GPU servers. By providing standardized endpoints and a collaborative community, Hugging Face has significantly lowered the barrier to building intelligent software products."
+            data-text="Hugging Face is an open-source artificial intelligence platform that hosts hundreds of thousands of pretrained machine learning models, datasets, and demo applications. Developers and researchers use Hugging Face APIs and Transformers.js to integrate natural language processing, computer vision, and audio models directly into web applications without managing expensive GPU servers. By providing open models and standardized tooling, Hugging Face has significantly lowered the barrier to building intelligent software products."
           >
             Bài viết về Hugging Face
           </button>
@@ -251,11 +251,11 @@
 
         <div class="two-col-grid">
           <div>
-            <label class="field-label" for="sum-input">Văn bản gốc (tiếng Anh, nên dài hơn 40 từ):</label>
+            <label class="field-label" for="sum-input">Văn bản gốc (tiếng Anh):</label>
             <textarea
               id="sum-input"
-              rows="8"
-              placeholder="Dán bài báo hoặc đoạn văn dài cần tóm tắt vào đây..."
+              rows="7"
+              placeholder="Dán đoạn văn tiếng Anh cần tóm tắt vào đây..."
             ></textarea>
             <div class="action-row">
               <button id="run-sum-btn" class="btn-primary">Tóm tắt văn bản</button>
@@ -272,9 +272,13 @@
               <span class="muted">Bản tóm tắt sẽ hiển thị tại đây...</span>
             </div>
             <div id="sum-stats" class="stats-bar hidden"></div>
+            <div id="sum-progress-wrap" class="progress-wrap hidden">
+              <div class="progress-label" id="sum-progress-text">Đang tải model từ Hugging Face...</div>
+              <div class="bar-track"><div id="sum-progress-bar" class="bar-fill" style="width: 0%"></div></div>
+            </div>
             <div id="sum-error" class="error-banner hidden"></div>
             <details id="sum-raw-wrap" class="raw-json hidden">
-              <summary>Xem Raw JSON Response từ Hugging Face</summary>
+              <summary>Xem Raw JSON Output từ Mô hình Hugging Face</summary>
               <pre id="sum-raw"></pre>
             </details>
           </div>
@@ -282,104 +286,27 @@
       </div>
     </section>
 
-    <!-- =====================================================
-         TAB 4: TEXT-TO-IMAGE STUDIO
-         ===================================================== -->
-    <section id="tab-image" class="tab-panel">
-      <div class="panel-card">
-        <div class="panel-header">
-          <div>
-            <h2>🎨 Tạo Ảnh AI từ Mô tả (Text-to-Image)</h2>
-            <p class="muted">Endpoint: <code>https://router.huggingface.co/hf-inference/models/...</code></p>
-          </div>
-          <select id="image-model" title="Chọn mô hình tạo ảnh">
-            <option value="black-forest-labs/FLUX.1-schnell">FLUX.1-schnell (Nhanh &amp; Nét)</option>
-            <option value="stabilityai/stable-diffusion-xl-base-1.0">Stable Diffusion XL 1.0</option>
-          </select>
-        </div>
-
-        <div class="sample-bar">
-          <span class="sample-label">Prompt mẫu:</span>
-          <button class="chip img-sample" data-prompt="A cozy futuristic software developer desk in Ho Chi Minh City at night, glowing mechanical keyboard, rain on window, cyberpunk warm lighting, ultra detailed">
-            Góc làm việc lập trình viên
-          </button>
-          <button class="chip img-sample" data-prompt="A cute corgi puppy wearing tiny glasses coding on a laptop in a sunny cafe, digital illustration, studio ghibli style">
-            Corgi lập trình (Ghibli)
-          </button>
-          <button class="chip img-sample" data-prompt="Minimalist isometric 3D illustration of cloud servers and glowing AI neural network nodes, soft blue and white palette">
-            Minh họa Cloud AI 3D
-          </button>
-        </div>
-
-        <div class="img-prompt-row">
-          <input
-            type="text"
-            id="image-prompt"
-            class="text-input"
-            placeholder="Nhập mô tả hình ảnh bằng tiếng Anh (VD: A serene mountain lake at sunrise, watercolor art)..."
-          />
-          <button id="run-image-btn" class="btn-primary">✨ Tạo ảnh</button>
-        </div>
-
-        <div id="image-status" class="inline-status mt-8"></div>
-        <div id="image-error" class="error-banner hidden"></div>
-
-        <div id="image-stage" class="image-stage hidden">
-          <img id="generated-img" alt="AI Generated Image" />
-          <div class="image-actions">
-            <span id="image-meta" class="muted"></span>
-            <a id="download-img-btn" class="btn-primary" download="hf-ai-studio-image.png">⬇ Tải ảnh PNG</a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Lịch sử gọi API (Request History) -->
+    <!-- Nhật ký gọi Hugging Face -->
     <section class="panel-card history-card">
       <div class="panel-header">
-        <h2>🕒 Nhật ký gọi Hugging Face API (<span id="log-count">0</span>)</h2>
+        <h2>🕒 Nhật ký hoạt động Hugging Face API (<span id="log-count">0</span>)</h2>
         <button id="clear-logs-btn" class="btn-outline-dark">🗑 Xóa nhật ký</button>
       </div>
       <ul id="api-log-list" class="log-list">
-        <li class="muted">Chưa có yêu cầu API nào được ghi nhận.</li>
+        <li class="muted">Chưa có yêu cầu nào được ghi nhận.</li>
       </ul>
     </section>
   </main>
-
-  <!-- Modal cấu hình Hugging Face Access Token -->
-  <div id="token-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3>Cấu hình Hugging Face Access Token</h3>
-        <button id="close-modal-btn" class="close-btn">&times;</button>
-      </div>
-      <ol class="token-steps">
-        <li>Đăng nhập <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co/settings/tokens</a>.</li>
-        <li>Bấm <strong>Create new token</strong> → chọn loại <strong>Fine-grained</strong> (hoặc Read).</li>
-        <li>Tích chọn quyền <strong>Inference → Make calls to Inference Providers</strong> rồi bấm Create.</li>
-        <li>Dán chuỗi bắt đầu bằng <code>hf_...</code> vào ô dưới đây (chỉ lưu cục bộ trong <code>localStorage</code>).</li>
-      </ol>
-      <input
-        type="password"
-        id="hf-token-input"
-        class="text-input"
-        placeholder="hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-      />
-      <div class="modal-actions">
-        <button id="clear-token-btn" class="btn-outline-dark">Dùng chế độ Demo</button>
-        <button id="save-token-btn" class="btn-primary">Lưu &amp; Kích hoạt Live API</button>
-      </div>
-    </div>
-  </div>
 
   <div id="toast" class="toast hidden"></div>
 
   <footer class="app-footer">
     <p>
-      Lab 08 — Hugging Face API Integration | Sinh viên: <strong>Phạm Thành Lâm</strong> (MSSV: <strong>25127086</strong>)
+      Lab 08 — Hugging Face Hub API &amp; Transformers.js | Sinh viên: <strong>Phạm Thành Lâm</strong> (MSSV: <strong>25127086</strong>)
     </p>
   </footer>
 
-  <script src="app.js"></script>
+  <!-- ES Module để dùng @huggingface/transformers trực tiếp từ CDN -->
+  <script type="module" src="app.js"></script>
 </body>
 </html>

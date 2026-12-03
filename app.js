@@ -1,100 +1,88 @@
 /**
- * HF AI Studio — Core Application Logic (Lab 08: Hugging Face API)
- * Tích hợp Hugging Face Inference Router:
- *  1. Chat Completions (LLM): https://router.huggingface.co/v1/chat/completions
- *  2. Sentiment Analysis:     https://router.huggingface.co/hf-inference/models/distilbert/distilbert-base-uncased-finetuned-sst-2-english
- *  3. Zero-Shot Classify:     https://router.huggingface.co/hf-inference/models/facebook/bart-large-mnli
- *  4. Text Summarization:     https://router.huggingface.co/hf-inference/models/facebook/bart-large-cnn
- *  5. Text-to-Image:          https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell
+ * HF AI Studio — Lab 08 (Hugging Face Hub REST API + @huggingface/transformers)
+ * Hoàn toàn miễn phí (0 Credit, không bao giờ gặp lỗi HTTP 402):
+ *  1. Hugging Face Hub REST API: https://huggingface.co/api/models
+ *  2. Hugging Face Transformers.js (@huggingface/transformers):
+ *     - Sentiment Analysis: Xenova/distilbert-base-uncased-finetuned-sst-2-english
+ *     - Zero-Shot Classification: Xenova/mobilebert-uncased-mnli
+ *     - Text Summarization: Xenova/distilbart-cnn-6-6
  */
 
-const HF_ROUTER_BASE = "https://router.huggingface.co";
-const TOKEN_STORAGE_KEY = "hf_studio_access_token";
-const LOG_STORAGE_KEY = "hf_studio_api_logs";
+import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.4.0";
 
-const PERSONA_PROMPTS = {
-  general:
-    "Bạn là trợ lý học tập ngành Công nghệ Thông tin thân thiện, giải thích súc tích, rõ ràng và ưu tiên trả lời bằng tiếng Việt.",
-  english:
-    "You are an IELTS English tutor. Help the user improve English writing, vocabulary, and grammar clearly with concise Vietnamese explanations when helpful.",
-  code:
-    "Bạn là kỹ sư phần mềm giúp giải thích thuật toán, review code sạch và chỉ ra độ phức tạp thời gian/không gian ngắn gọn.",
-};
+// Luôn tải mô hình từ Hugging Face Hub (https://huggingface.co)
+env.allowLocalModels = false;
+
+const LOG_STORAGE_KEY = "hf_studio_free_logs";
 
 const state = {
-  token: localStorage.getItem(TOKEN_STORAGE_KEY) || "",
-  chatHistory: [],
   logs: JSON.parse(localStorage.getItem(LOG_STORAGE_KEY) || "[]"),
-  lastImageUrl: null,
+  pipelines: {
+    sentiment: null,
+    zeroshot: null,
+    summarization: null,
+  },
 };
 
 // =========================================================
 // 1. DOM References
 // =========================================================
 const dom = {
-  tokenStatusBadge: document.getElementById("token-status-badge"),
-  demoBanner: document.getElementById("demo-banner"),
-  openTokenBtn: document.getElementById("open-token-btn"),
-  bannerTokenBtn: document.getElementById("banner-token-btn"),
-  tokenModal: document.getElementById("token-modal"),
-  closeModalBtn: document.getElementById("close-modal-btn"),
-  hfTokenInput: document.getElementById("hf-token-input"),
-  saveTokenBtn: document.getElementById("save-token-btn"),
-  clearTokenBtn: document.getElementById("clear-token-btn"),
   toast: document.getElementById("toast"),
 
-  // Chat
-  chatModel: document.getElementById("chat-model"),
-  refreshModelsBtn: document.getElementById("refresh-models-btn"),
-  chatPersona: document.getElementById("chat-persona"),
-  clearChatBtn: document.getElementById("clear-chat-btn"),
-  chatMessages: document.getElementById("chat-messages"),
-  chatForm: document.getElementById("chat-form"),
-  chatInput: document.getElementById("chat-input"),
-  chatSendBtn: document.getElementById("chat-send-btn"),
-  chatError: document.getElementById("chat-error"),
+  // Tab 1: Hub API
+  hubSearchForm: document.getElementById("hub-search-form"),
+  hubQuery: document.getElementById("hub-query"),
+  hubTask: document.getElementById("hub-task"),
+  hubSort: document.getElementById("hub-sort"),
+  hubSearchBtn: document.getElementById("hub-search-btn"),
+  hubStatus: document.getElementById("hub-status"),
+  hubError: document.getElementById("hub-error"),
+  hubResults: document.getElementById("hub-results"),
+  hubRawWrap: document.getElementById("hub-raw-wrap"),
+  hubRaw: document.getElementById("hub-raw"),
 
-  // Sentiment
+  // Tab 2: Sentiment
+  sentModelBadge: document.getElementById("sent-model-badge"),
   sentimentInput: document.getElementById("sentiment-input"),
   runSentimentBtn: document.getElementById("run-sentiment-btn"),
   sentimentStatus: document.getElementById("sentiment-status"),
+  sentimentProgressWrap: document.getElementById("sentiment-progress-wrap"),
+  sentimentProgressText: document.getElementById("sentiment-progress-text"),
+  sentimentProgressBar: document.getElementById("sentiment-progress-bar"),
   sentimentError: document.getElementById("sentiment-error"),
   sentimentResult: document.getElementById("sentiment-result"),
   sentimentRawWrap: document.getElementById("sentiment-raw-wrap"),
   sentimentRaw: document.getElementById("sentiment-raw"),
 
-  // Zero-Shot
+  // Tab 3: Zero-Shot
+  zsModelBadge: document.getElementById("zs-model-badge"),
   zeroshotInput: document.getElementById("zeroshot-input"),
   zeroshotLabels: document.getElementById("zeroshot-labels"),
   runZeroshotBtn: document.getElementById("run-zeroshot-btn"),
   zeroshotStatus: document.getElementById("zeroshot-status"),
+  zsProgressWrap: document.getElementById("zs-progress-wrap"),
+  zsProgressText: document.getElementById("zs-progress-text"),
+  zsProgressBar: document.getElementById("zs-progress-bar"),
   zeroshotError: document.getElementById("zeroshot-error"),
   zeroshotResult: document.getElementById("zeroshot-result"),
   zeroshotRawWrap: document.getElementById("zeroshot-raw-wrap"),
   zeroshotRaw: document.getElementById("zeroshot-raw"),
 
-  // Summarization
+  // Tab 4: Summarization
+  sumModelBadge: document.getElementById("sum-model-badge"),
   sumInput: document.getElementById("sum-input"),
-  sumMaxLen: document.getElementById("sum-max-len"),
   sumWordCount: document.getElementById("sum-word-count"),
   runSumBtn: document.getElementById("run-sum-btn"),
   copySumBtn: document.getElementById("copy-sum-btn"),
   sumOutput: document.getElementById("sum-output"),
   sumStats: document.getElementById("sum-stats"),
+  sumProgressWrap: document.getElementById("sum-progress-wrap"),
+  sumProgressText: document.getElementById("sum-progress-text"),
+  sumProgressBar: document.getElementById("sum-progress-bar"),
   sumError: document.getElementById("sum-error"),
   sumRawWrap: document.getElementById("sum-raw-wrap"),
   sumRaw: document.getElementById("sum-raw"),
-
-  // Text-to-Image
-  imageModel: document.getElementById("image-model"),
-  imagePrompt: document.getElementById("image-prompt"),
-  runImageBtn: document.getElementById("run-image-btn"),
-  imageStatus: document.getElementById("image-status"),
-  imageError: document.getElementById("image-error"),
-  imageStage: document.getElementById("image-stage"),
-  generatedImg: document.getElementById("generated-img"),
-  imageMeta: document.getElementById("image-meta"),
-  downloadImgBtn: document.getElementById("download-img-btn"),
 
   // Logs
   logCount: document.getElementById("log-count"),
@@ -109,19 +97,7 @@ function showToast(msg) {
   dom.toast.textContent = msg;
   dom.toast.classList.remove("hidden");
   clearTimeout(dom.toast._timer);
-  dom.toast._timer = setTimeout(() => dom.toast.classList.add("hidden"), 2600);
-}
-
-function updateTokenUI() {
-  if (state.token) {
-    dom.tokenStatusBadge.textContent = "● Hugging Face Live API (Token Active)";
-    dom.tokenStatusBadge.className = "status-badge badge-live";
-    dom.demoBanner.classList.add("hidden");
-  } else {
-    dom.tokenStatusBadge.textContent = "● Chế độ Demo (Chưa có Token)";
-    dom.tokenStatusBadge.className = "status-badge badge-demo";
-    dom.demoBanner.classList.remove("hidden");
-  }
+  dom.toast._timer = setTimeout(() => dom.toast.classList.add("hidden"), 2500);
 }
 
 function addApiLog(task, model, statusText, kind = "ok", durationMs = 0) {
@@ -142,12 +118,11 @@ function renderLogs() {
   dom.logCount.textContent = state.logs.length;
   dom.apiLogList.innerHTML = "";
   if (!state.logs.length) {
-    dom.apiLogList.innerHTML = `<li class="muted">Chưa có yêu cầu API nào được ghi nhận.</li>`;
+    dom.apiLogList.innerHTML = `<li class="muted">Chưa có yêu cầu nào được ghi nhận.</li>`;
     return;
   }
   state.logs.forEach((item) => {
-    const tagClass =
-      item.kind === "ok" ? "log-ok" : item.kind === "demo" ? "log-demo" : "log-err";
+    const tagClass = item.kind === "ok" ? "log-ok" : "log-err";
     const li = document.createElement("li");
     li.className = "log-item";
     li.innerHTML = `
@@ -161,7 +136,6 @@ function renderLogs() {
   });
 }
 
-// Chuyển Tab
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab-btn").forEach((b) => {
@@ -174,233 +148,6 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
   });
 });
-
-// =========================================================
-// 3. Core Fetch Wrapper cho Hugging Face API
-// =========================================================
-function parseHfError(status, payloadText) {
-  let detail = payloadText;
-  try {
-    const parsed = JSON.parse(payloadText);
-    detail = parsed.error?.message || parsed.error || parsed.message || payloadText;
-  } catch {
-    // giữ nguyên chuỗi text
-  }
-
-  if (status === 401) {
-    return "Lỗi 401: Hugging Face Access Token không hợp lệ. Vui lòng kiểm tra lại chuỗi hf_...";
-  }
-  if (status === 403) {
-    return "Lỗi 403: Token thiếu quyền gọi Inference API. Hãy tạo Fine-grained token và bật quyền 'Make calls to Inference Providers'.";
-  }
-  if (status === 503) {
-    return `Lỗi 503: Mô hình đang khởi động (Cold Start). Vui lòng đợi 10–20 giây rồi bấm thử lại. (${detail})`;
-  }
-  if (status === 400 && /not supported by any provider/i.test(String(detail))) {
-    return (
-      `Lỗi 400: Mô hình này chưa có provider hỗ trợ trên tài khoản của bạn. ` +
-      `Hãy bấm nút "🔄 Tải model khả dụng" phía trên để lấy đúng danh sách model dùng được, ` +
-      `hoặc bật thêm Inference Providers tại huggingface.co/settings/inference-providers.`
-    );
-  }
-  if (status === 429) {
-    return "Lỗi 429: Đã chạm giới hạn lượt gọi miễn phí tạm thời. Vui lòng thử lại sau ít phút.";
-  }
-  return `Lỗi HTTP ${status}: ${detail}`;
-}
-
-async function callHfJson(url, bodyObj) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${state.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(bodyObj),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(parseHfError(response.status, text));
-  }
-  return response.json();
-}
-
-// =========================================================
-// 3.5. Tự động tải danh sách LLM khả dụng từ HF Router (/v1/models)
-// =========================================================
-async function loadAvailableChatModels(silent = false) {
-  if (!state.token) {
-    if (!silent) showToast("Vui lòng nhập Hugging Face Token trước khi tải danh sách model.");
-    return;
-  }
-
-  dom.refreshModelsBtn.disabled = true;
-  const origLabel = dom.refreshModelsBtn.textContent;
-  dom.refreshModelsBtn.textContent = "⏳ Đang tải...";
-
-  try {
-    const res = await fetch(`${HF_ROUTER_BASE}/v1/models`, {
-      headers: { Authorization: `Bearer ${state.token}` },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const payload = await res.json();
-    const allModels = Array.isArray(payload.data) ? payload.data : [];
-
-    // Ưu tiên các model có provider khả dụng và phổ biến (Qwen, Llama, Gemma, DeepSeek, SmolLM, Mistral)
-    const chatCandidates = allModels.filter((m) => {
-      const id = (m.id || "").toLowerCase();
-      const hasProviders = !Array.isArray(m.providers) || m.providers.some((p) => p.status === "live");
-      return hasProviders && !id.includes("embed") && !id.includes("whisper") && !id.includes("flux");
-    });
-
-    const preferredKeywords = ["qwen", "llama", "smollm", "deepseek", "gemma", "mistral"];
-    chatCandidates.sort((a, b) => {
-      const score = (id) => {
-        const l = id.toLowerCase();
-        const idx = preferredKeywords.findIndex((k) => l.includes(k));
-        return idx === -1 ? 99 : idx;
-      };
-      return score(a.id) - score(b.id);
-    });
-
-    const topModels = chatCandidates.slice(0, 30);
-    if (!topModels.length) {
-      if (!silent) showToast("Chưa tìm thấy model khả dụng. Hãy bật Inference Providers trên Hugging Face.");
-      return;
-    }
-
-    const previousVal = dom.chatModel.value;
-    dom.chatModel.innerHTML = "";
-    topModels.forEach((m) => {
-      const opt = document.createElement("option");
-      opt.value = m.id;
-      const liveProviders = Array.isArray(m.providers)
-        ? m.providers.filter((p) => p.status === "live").map((p) => p.provider).slice(0, 2).join(", ")
-        : "";
-      opt.textContent = liveProviders ? `${m.id} (${liveProviders})` : m.id;
-      dom.chatModel.appendChild(opt);
-    });
-
-    if (topModels.some((m) => m.id === previousVal)) {
-      dom.chatModel.value = previousVal;
-    }
-
-    if (!silent) showToast(`Đã tải ${topModels.length} model khả dụng từ Hugging Face!`);
-  } catch (err) {
-    if (!silent) showToast(`Không tải được danh sách model (${err.message}).`);
-  } finally {
-    dom.refreshModelsBtn.disabled = false;
-    dom.refreshModelsBtn.textContent = origLabel;
-  }
-}
-
-// =========================================================
-// 4. TAB 1: AI Chat Assistant (HF Router /v1/chat/completions)
-// =========================================================
-function appendChatMessage(role, text) {
-  const div = document.createElement("div");
-  div.className = `chat-msg ${role}`;
-  div.innerHTML = `<div class="msg-role">${role === "user" ? "👤 Bạn" : "🤗 HF Assistant"}</div><div class="msg-body"></div>`;
-  div.querySelector(".msg-body").textContent = text;
-  dom.chatMessages.appendChild(div);
-  dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
-  return div;
-}
-
-async function handleChatSubmit(promptText) {
-  const model = dom.chatModel.value;
-  const personaKey = dom.chatPersona.value;
-  dom.chatError.classList.add("hidden");
-
-  appendChatMessage("user", promptText);
-  state.chatHistory.push({ role: "user", content: promptText });
-
-  const thinkingEl = appendChatMessage("assistant", "Đang suy nghĩ và gọi Hugging Face Router API...");
-  dom.chatSendBtn.disabled = true;
-
-  const t0 = performance.now();
-
-  // Chế độ Demo khi chưa có HF Token
-  if (!state.token) {
-    await new Promise((r) => setTimeout(r, 450));
-    const demoReply =
-      `[CHẾ ĐỘ DEMO — ${model}]
-` +
-      `Bạn vừa gửi câu hỏi: "${promptText}"
-
-` +
-      `Hãy bấm nút "🔑 Cấu hình HF Token" ở góc trên bên phải và dán Hugging Face Access Token miễn phí để nhận câu trả lời trực tiếp từ mô hình ${model} qua endpoint /v1/chat/completions.`;
-    thinkingEl.querySelector(".msg-body").textContent = demoReply;
-    state.chatHistory.push({ role: "assistant", content: demoReply });
-    addApiLog("Chat Completions", model, "DEMO", "demo", Math.round(performance.now() - t0));
-    dom.chatSendBtn.disabled = false;
-    return;
-  }
-
-  try {
-    const messages = [
-      { role: "system", content: PERSONA_PROMPTS[personaKey] },
-      ...state.chatHistory.slice(-8),
-    ];
-
-    const data = await callHfJson(`${HF_ROUTER_BASE}/v1/chat/completions`, {
-      model,
-      messages,
-      max_tokens: 512,
-      temperature: 0.7,
-    });
-
-    const reply = data?.choices?.[0]?.message?.content?.trim() || "(Mô hình không trả về nội dung)";
-    thinkingEl.querySelector(".msg-body").textContent = reply;
-    state.chatHistory.push({ role: "assistant", content: reply });
-    addApiLog("Chat Completions", model, "200 OK", "ok", Math.round(performance.now() - t0));
-  } catch (err) {
-    thinkingEl.remove();
-    state.chatHistory.pop();
-    dom.chatError.textContent = err.message;
-    dom.chatError.classList.remove("hidden");
-    addApiLog("Chat Completions", model, "ERROR", "err", Math.round(performance.now() - t0));
-  } finally {
-    dom.chatSendBtn.disabled = false;
-  }
-}
-
-dom.chatForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const prompt = dom.chatInput.value.trim();
-  if (!prompt) return;
-  dom.chatInput.value = "";
-  handleChatSubmit(prompt);
-});
-
-dom.chatInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
-    e.preventDefault();
-    dom.chatForm.requestSubmit();
-  }
-});
-
-dom.clearChatBtn.addEventListener("click", () => {
-  state.chatHistory = [];
-  dom.chatMessages.innerHTML = `
-    <div class="chat-msg assistant">
-      <div class="msg-role">🤗 HF Assistant</div>
-      <div class="msg-body">Đã làm mới cuộc hội thoại. Hãy đặt câu hỏi mới nhé!</div>
-    </div>`;
-});
-
-document.querySelectorAll(".chat-sample").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    dom.chatInput.value = btn.dataset.prompt;
-    dom.chatInput.focus();
-  });
-});
-
-// =========================================================
-// 5. TAB 2A: Sentiment Analysis
-// =========================================================
-const SENTIMENT_MODEL = "distilbert/distilbert-base-uncased-finetuned-sst-2-english";
 
 function renderScoreBars(container, items) {
   container.innerHTML = "";
@@ -424,54 +171,114 @@ function renderScoreBars(container, items) {
   container.classList.remove("hidden");
 }
 
-dom.runSentimentBtn.addEventListener("click", async () => {
-  const text = dom.sentimentInput.value.trim();
-  if (!text) {
-    showToast("Vui lòng nhập văn bản cần phân tích cảm xúc.");
-    return;
-  }
+function makeProgressCallback(wrapEl, textEl, barEl) {
+  return (progress) => {
+    wrapEl.classList.remove("hidden");
+    if (progress.status === "progress" && typeof progress.progress === "number") {
+      const pct = Math.round(progress.progress);
+      textEl.textContent = `Đang tải trọng số từ Hugging Face: ${progress.file || ""} (${pct}%)`;
+      barEl.style.width = `${pct}%`;
+    } else if (progress.status === "done" || progress.status === "ready") {
+      barEl.style.width = "100%";
+      textEl.textContent = "✓ Đã nạp xong mô hình vào trình duyệt!";
+    }
+  };
+}
 
-  dom.sentimentError.classList.add("hidden");
-  dom.sentimentStatus.textContent = "Đang gọi Hugging Face API...";
-  dom.runSentimentBtn.disabled = true;
+// =========================================================
+// 3. TAB 1: HUGGING FACE HUB REST API (/api/models)
+// =========================================================
+function formatNumber(n) {
+  if (typeof n !== "number") return "0";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
+}
+
+async function searchHubModels() {
+  const query = dom.hubQuery.value.trim();
+  const task = dom.hubTask.value;
+  const sort = dom.hubSort.value;
+
+  const params = new URLSearchParams({
+    sort,
+    direction: "-1",
+    limit: "12",
+  });
+  if (query) params.set("search", query);
+  if (task) params.set("pipeline_tag", task);
+
+  const url = `https://huggingface.co/api/models?${params.toString()}`;
+  dom.hubError.classList.add("hidden");
+  dom.hubStatus.textContent = "Đang truy vấn Hugging Face Hub API...";
+  dom.hubSearchBtn.disabled = true;
   const t0 = performance.now();
 
-  if (!state.token) {
-    await new Promise((r) => setTimeout(r, 350));
-    const isNeg = /(bad|slow|error|timeout|confusing|hate|worst|outdated)/i.test(text);
-    const mockRaw = [[
-      { label: isNeg ? "NEGATIVE" : "POSITIVE", score: 0.9624 },
-      { label: isNeg ? "POSITIVE" : "NEGATIVE", score: 0.0376 },
-    ]];
-    renderScoreBars(dom.sentimentResult, mockRaw[0]);
-    dom.sentimentRaw.textContent = JSON.stringify(mockRaw, null, 2);
-    dom.sentimentRawWrap.classList.remove("hidden");
-    dom.sentimentStatus.textContent = "✓ Hoàn tất (Demo Mode)";
-    addApiLog("Sentiment Analysis", SENTIMENT_MODEL, "DEMO", "demo", Math.round(performance.now() - t0));
-    dom.runSentimentBtn.disabled = false;
-    return;
-  }
-
   try {
-    const data = await callHfJson(`${HF_ROUTER_BASE}/hf-inference/models/${SENTIMENT_MODEL}`, {
-      inputs: text,
-    });
-    const scores = Array.isArray(data[0]) ? data[0] : data;
-    scores.sort((a, b) => b.score - a.score);
-    renderScoreBars(dom.sentimentResult, scores);
-    dom.sentimentRaw.textContent = JSON.stringify(data, null, 2);
-    dom.sentimentRawWrap.classList.remove("hidden");
-    dom.sentimentStatus.textContent = "✓ Hoàn tất (Live)";
-    addApiLog("Sentiment Analysis", SENTIMENT_MODEL, "200 OK", "ok", Math.round(performance.now() - t0));
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} từ Hugging Face Hub API`);
+    const models = await res.json();
+
+    dom.hubResults.innerHTML = "";
+    if (!models.length) {
+      dom.hubResults.innerHTML = `<p class="muted">Không tìm thấy mô hình phù hợp.</p>`;
+    } else {
+      models.forEach((m) => {
+        const card = document.createElement("article");
+        card.className = "model-card";
+        const taskLabel = m.pipeline_tag || "general";
+        const libLabel = m.library_name || "transformers";
+        card.innerHTML = `
+          <div>
+            <a class="model-title" href="https://huggingface.co/${m.id}" target="_blank" rel="noopener">
+              ${m.id} ↗
+            </a>
+            <div class="model-meta" style="margin-top:8px;">
+              <span class="meta-pill task">${taskLabel}</span>
+              <span class="meta-pill">${libLabel}</span>
+            </div>
+          </div>
+          <div class="model-stats">
+            <span>⬇ ${formatNumber(m.downloads)} lượt tải</span>
+            <span>❤️ ${formatNumber(m.likes)} thích</span>
+          </div>
+        `;
+        dom.hubResults.appendChild(card);
+      });
+    }
+
+    dom.hubRaw.textContent = JSON.stringify(models.slice(0, 3), null, 2);
+    dom.hubRawWrap.classList.remove("hidden");
+    const elapsed = Math.round(performance.now() - t0);
+    dom.hubStatus.textContent = `✓ Đã tải ${models.length} mô hình từ huggingface.co/api/models (${elapsed}ms)`;
+    addApiLog("HF Hub REST API", query || task || "top-models", "200 OK", "ok", elapsed);
   } catch (err) {
-    dom.sentimentStatus.textContent = "";
-    dom.sentimentError.textContent = err.message;
-    dom.sentimentError.classList.remove("hidden");
-    addApiLog("Sentiment Analysis", SENTIMENT_MODEL, "ERROR", "err", Math.round(performance.now() - t0));
+    dom.hubStatus.textContent = "";
+    dom.hubError.textContent = err.message;
+    dom.hubError.classList.remove("hidden");
+    addApiLog("HF Hub REST API", query || "models", "ERROR", "err", Math.round(performance.now() - t0));
   } finally {
-    dom.runSentimentBtn.disabled = false;
+    dom.hubSearchBtn.disabled = false;
   }
+}
+
+dom.hubSearchForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  searchHubModels();
 });
+
+document.querySelectorAll(".hub-quick").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    dom.hubQuery.value = btn.dataset.q;
+    dom.hubTask.value = btn.dataset.task;
+    searchHubModels();
+  });
+});
+
+// =========================================================
+// 4. TAB 2: SENTIMENT ANALYSIS (TRANSFORMERS.JS)
+// =========================================================
+const SENTIMENT_MODEL = "Xenova/distilbert-base-uncased-finetuned-sst-2-english";
 
 document.querySelectorAll(".sentiment-sample").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -479,10 +286,62 @@ document.querySelectorAll(".sentiment-sample").forEach((btn) => {
   });
 });
 
+dom.runSentimentBtn.addEventListener("click", async () => {
+  const text = dom.sentimentInput.value.trim();
+  if (!text) {
+    showToast("Vui lòng nhập câu tiếng Anh cần phân tích.");
+    return;
+  }
+
+  dom.sentimentError.classList.add("hidden");
+  dom.runSentimentBtn.disabled = true;
+  const t0 = performance.now();
+
+  try {
+    if (!state.pipelines.sentiment) {
+      dom.sentimentStatus.textContent = "Đang tải mô hình từ Hugging Face (lần đầu ~10-15s)...";
+      state.pipelines.sentiment = await pipeline("sentiment-analysis", SENTIMENT_MODEL, {
+        progress_callback: makeProgressCallback(
+          dom.sentimentProgressWrap,
+          dom.sentimentProgressText,
+          dom.sentimentProgressBar
+        ),
+      });
+      dom.sentModelBadge.textContent = "● Đã nạp sẵn (Cached)";
+      dom.sentModelBadge.classList.add("ready");
+    }
+
+    dom.sentimentStatus.textContent = "Đang suy luận...";
+    const output = await state.pipelines.sentiment(text, { top_k: 2 });
+    const elapsed = Math.round(performance.now() - t0);
+
+    renderScoreBars(dom.sentimentResult, output);
+    dom.sentimentRaw.textContent = JSON.stringify(output, null, 2);
+    dom.sentimentRawWrap.classList.remove("hidden");
+    dom.sentimentProgressWrap.classList.add("hidden");
+    dom.sentimentStatus.textContent = `✓ Hoàn tất (${elapsed}ms)`;
+    addApiLog("Sentiment (Transformers.js)", SENTIMENT_MODEL, "200 OK", "ok", elapsed);
+  } catch (err) {
+    dom.sentimentStatus.textContent = "";
+    dom.sentimentError.textContent = `Lỗi: ${err.message}`;
+    dom.sentimentError.classList.remove("hidden");
+    addApiLog("Sentiment (Transformers.js)", SENTIMENT_MODEL, "ERROR", "err", Math.round(performance.now() - t0));
+  } finally {
+    dom.runSentimentBtn.disabled = false;
+  }
+});
+
 // =========================================================
-// 6. TAB 2B: Zero-Shot Classification
+// 5. TAB 3: ZERO-SHOT CLASSIFICATION (TRANSFORMERS.JS)
 // =========================================================
-const ZEROSHOT_MODEL = "facebook/bart-large-mnli";
+const ZEROSHOT_MODEL = "Xenova/mobilebert-uncased-mnli";
+
+document.querySelectorAll(".zeroshot-sample").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    dom.zeroshotInput.value = btn.dataset.text;
+    dom.zeroshotLabels.value = btn.dataset.labels;
+  });
+});
 
 dom.runZeroshotBtn.addEventListener("click", async () => {
   const text = dom.zeroshotInput.value.trim();
@@ -492,76 +351,53 @@ dom.runZeroshotBtn.addEventListener("click", async () => {
     .filter(Boolean);
 
   if (!text || labels.length < 2) {
-    showToast("Nhập văn bản và ít nhất 2 nhãn chủ đề ngăn cách bằng dấu phẩy.");
+    showToast("Vui lòng nhập văn bản và ít nhất 2 nhãn ngăn cách bằng dấu phẩy.");
     return;
   }
 
   dom.zeroshotError.classList.add("hidden");
-  dom.zeroshotStatus.textContent = "Đang gọi Hugging Face API...";
   dom.runZeroshotBtn.disabled = true;
   const t0 = performance.now();
 
-  if (!state.token) {
-    await new Promise((r) => setTimeout(r, 400));
-    const mockScores = labels.map((label, idx) => ({
-      label,
-      score: idx === 0 ? 0.62 : idx === 1 ? 0.24 : 0.14 / Math.max(1, labels.length - 2),
-    }));
-    const mockRaw = {
-      sequence: text,
-      labels: mockScores.map((s) => s.label),
-      scores: mockScores.map((s) => Number(s.score.toFixed(4))),
-    };
-    renderScoreBars(dom.zeroshotResult, mockScores);
-    dom.zeroshotRaw.textContent = JSON.stringify(mockRaw, null, 2);
-    dom.zeroshotRawWrap.classList.remove("hidden");
-    dom.zeroshotStatus.textContent = "✓ Hoàn tất (Demo Mode)";
-    addApiLog("Zero-Shot Classify", ZEROSHOT_MODEL, "DEMO", "demo", Math.round(performance.now() - t0));
-    dom.runZeroshotBtn.disabled = false;
-    return;
-  }
-
   try {
-    const data = await callHfJson(`${HF_ROUTER_BASE}/hf-inference/models/${ZEROSHOT_MODEL}`, {
-      inputs: text,
-      parameters: { candidate_labels: labels },
-    });
-
-    // Hỗ trợ cả định dạng mảng [{label, score}] và object {labels, scores}
-    let items = [];
-    if (Array.isArray(data)) {
-      items = data;
-    } else if (data.labels && data.scores) {
-      items = data.labels.map((label, i) => ({ label, score: data.scores[i] }));
+    if (!state.pipelines.zeroshot) {
+      dom.zeroshotStatus.textContent = "Đang tải mô hình MobileBERT từ Hugging Face...";
+      state.pipelines.zeroshot = await pipeline("zero-shot-classification", ZEROSHOT_MODEL, {
+        progress_callback: makeProgressCallback(
+          dom.zsProgressWrap,
+          dom.zsProgressText,
+          dom.zsProgressBar
+        ),
+      });
+      dom.zsModelBadge.textContent = "● Đã nạp sẵn (Cached)";
+      dom.zsModelBadge.classList.add("ready");
     }
-    items.sort((a, b) => b.score - a.score);
 
+    dom.zeroshotStatus.textContent = "Đang phân loại chủ đề...";
+    const output = await state.pipelines.zeroshot(text, labels);
+    const elapsed = Math.round(performance.now() - t0);
+
+    const items = output.labels.map((label, i) => ({ label, score: output.scores[i] }));
     renderScoreBars(dom.zeroshotResult, items);
-    dom.zeroshotRaw.textContent = JSON.stringify(data, null, 2);
+    dom.zeroshotRaw.textContent = JSON.stringify(output, null, 2);
     dom.zeroshotRawWrap.classList.remove("hidden");
-    dom.zeroshotStatus.textContent = "✓ Hoàn tất (Live)";
-    addApiLog("Zero-Shot Classify", ZEROSHOT_MODEL, "200 OK", "ok", Math.round(performance.now() - t0));
+    dom.zsProgressWrap.classList.add("hidden");
+    dom.zeroshotStatus.textContent = `✓ Hoàn tất (${elapsed}ms)`;
+    addApiLog("Zero-Shot (Transformers.js)", ZEROSHOT_MODEL, "200 OK", "ok", elapsed);
   } catch (err) {
     dom.zeroshotStatus.textContent = "";
-    dom.zeroshotError.textContent = err.message;
+    dom.zeroshotError.textContent = `Lỗi: ${err.message}`;
     dom.zeroshotError.classList.remove("hidden");
-    addApiLog("Zero-Shot Classify", ZEROSHOT_MODEL, "ERROR", "err", Math.round(performance.now() - t0));
+    addApiLog("Zero-Shot (Transformers.js)", ZEROSHOT_MODEL, "ERROR", "err", Math.round(performance.now() - t0));
   } finally {
     dom.runZeroshotBtn.disabled = false;
   }
 });
 
-document.querySelectorAll(".zeroshot-sample").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    dom.zeroshotInput.value = btn.dataset.text;
-    dom.zeroshotLabels.value = btn.dataset.labels;
-  });
-});
-
 // =========================================================
-// 7. TAB 3: Text Summarization
+// 6. TAB 4: TEXT SUMMARIZATION (TRANSFORMERS.JS)
 // =========================================================
-const SUM_MODEL = "facebook/bart-large-cnn";
+const SUM_MODEL = "Xenova/distilbart-cnn-6-6";
 
 function countWords(str) {
   return str.trim() ? str.trim().split(/\s+/).length : 0;
@@ -581,53 +417,51 @@ document.querySelectorAll(".sum-sample").forEach((btn) => {
 dom.runSumBtn.addEventListener("click", async () => {
   const text = dom.sumInput.value.trim();
   if (countWords(text) < 15) {
-    showToast("Vui lòng nhập đoạn văn dài ít nhất 15 từ để tóm tắt.");
+    showToast("Vui lòng nhập đoạn văn dài ít nhất 15 từ.");
     return;
   }
 
-  const maxLength = parseInt(dom.sumMaxLen.value, 10);
   dom.sumError.classList.add("hidden");
-  dom.sumOutput.textContent = "Đang tóm tắt bằng Hugging Face BART-Large-CNN...";
   dom.runSumBtn.disabled = true;
   const t0 = performance.now();
 
-  if (!state.token) {
-    await new Promise((r) => setTimeout(r, 450));
-    const sentences = text.split(/(?<=[.!?])\s+/);
-    const demoSummary = `[Demo Mode] ${sentences[0]} ${sentences[sentences.length - 1] || ""}`.trim();
-    const origW = countWords(text);
-    const sumW = countWords(demoSummary);
-    dom.sumOutput.textContent = demoSummary;
-    dom.sumStats.textContent = `Gốc: ${origW} từ → Tóm tắt: ${sumW} từ (Rút gọn ${Math.max(0, Math.round((1 - sumW / origW) * 100))}%)`;
-    dom.sumStats.classList.remove("hidden");
-    dom.sumRaw.textContent = JSON.stringify([{ summary_text: demoSummary }], null, 2);
-    dom.sumRawWrap.classList.remove("hidden");
-    addApiLog("Summarization", SUM_MODEL, "DEMO", "demo", Math.round(performance.now() - t0));
-    dom.runSumBtn.disabled = false;
-    return;
-  }
-
   try {
-    const data = await callHfJson(`${HF_ROUTER_BASE}/hf-inference/models/${SUM_MODEL}`, {
-      inputs: text,
-      parameters: { max_length: maxLength, min_length: 25 },
-    });
+    if (!state.pipelines.summarization) {
+      dom.sumOutput.textContent = "Đang tải mô hình DistilBART từ Hugging Face (lần đầu ~20-30s)...";
+      state.pipelines.summarization = await pipeline("summarization", SUM_MODEL, {
+        progress_callback: makeProgressCallback(
+          dom.sumProgressWrap,
+          dom.sumProgressText,
+          dom.sumProgressBar
+        ),
+      });
+      dom.sumModelBadge.textContent = "● Đã nạp sẵn (Cached)";
+      dom.sumModelBadge.classList.add("ready");
+    }
 
-    const summaryText = data?.[0]?.summary_text || data?.summary_text || "";
+    dom.sumOutput.textContent = "Đang tạo bản tóm tắt...";
+    const output = await state.pipelines.summarization(text, {
+      max_new_tokens: 90,
+      min_length: 20,
+    });
+    const elapsed = Math.round(performance.now() - t0);
+
+    const summaryText = output?.[0]?.summary_text || "";
     const origW = countWords(text);
     const sumW = countWords(summaryText);
 
     dom.sumOutput.textContent = summaryText;
-    dom.sumStats.textContent = `Gốc: ${origW} từ → Tóm tắt: ${sumW} từ (Rút gọn ${Math.max(0, Math.round((1 - sumW / origW) * 100))}%)`;
+    dom.sumStats.textContent = `Gốc: ${origW} từ → Tóm tắt: ${sumW} từ (Rút gọn ${Math.max(0, Math.round((1 - sumW / origW) * 100))}%) • ${elapsed}ms`;
     dom.sumStats.classList.remove("hidden");
-    dom.sumRaw.textContent = JSON.stringify(data, null, 2);
+    dom.sumRaw.textContent = JSON.stringify(output, null, 2);
     dom.sumRawWrap.classList.remove("hidden");
-    addApiLog("Summarization", SUM_MODEL, "200 OK", "ok", Math.round(performance.now() - t0));
+    dom.sumProgressWrap.classList.add("hidden");
+    addApiLog("Summarization (Transformers.js)", SUM_MODEL, "200 OK", "ok", elapsed);
   } catch (err) {
     dom.sumOutput.innerHTML = `<span class="muted">Không thể tóm tắt.</span>`;
-    dom.sumError.textContent = err.message;
+    dom.sumError.textContent = `Lỗi: ${err.message}`;
     dom.sumError.classList.remove("hidden");
-    addApiLog("Summarization", SUM_MODEL, "ERROR", "err", Math.round(performance.now() - t0));
+    addApiLog("Summarization (Transformers.js)", SUM_MODEL, "ERROR", "err", Math.round(performance.now() - t0));
   } finally {
     dom.runSumBtn.disabled = false;
   }
@@ -641,146 +475,16 @@ dom.copySumBtn.addEventListener("click", () => {
 });
 
 // =========================================================
-// 8. TAB 4: Text-to-Image Studio
+// 7. Nhật ký & Khởi chạy ban đầu
 // =========================================================
-document.querySelectorAll(".img-sample").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    dom.imagePrompt.value = btn.dataset.prompt;
-  });
-});
-
-function createDemoSvgDataUrl(promptText) {
-  const safePrompt = promptText.slice(0, 75).replace(/[<>&"]/g, "");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="440">
-    <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#0f172a"/>
-        <stop offset="50%" stop-color="#1d4ed8"/>
-        <stop offset="100%" stop-color="#0ea5e9"/>
-      </linearGradient>
-    </defs>
-    <rect width="100%" height="100%" fill="url(#g)"/>
-    <text x="50%" y="42%" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="28" font-weight="bold">HF AI Studio — Demo Preview</text>
-    <text x="50%" y="54%" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, sans-serif" font-size="16">Prompt: ${safePrompt}</text>
-    <text x="50%" y="66%" text-anchor="middle" fill="#fde68a" font-family="Segoe UI, sans-serif" font-size="15">Nhập Hugging Face Token để tạo ảnh thật bằng FLUX.1-schnell</text>
-  </svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-dom.runImageBtn.addEventListener("click", async () => {
-  const prompt = dom.imagePrompt.value.trim();
-  const model = dom.imageModel.value;
-  if (!prompt) {
-    showToast("Vui lòng nhập mô tả hình ảnh (Prompt).");
-    return;
-  }
-
-  dom.imageError.classList.add("hidden");
-  dom.imageStatus.textContent = `Đang tạo ảnh bằng ${model} (có thể mất 5–15 giây)...`;
-  dom.runImageBtn.disabled = true;
-  const t0 = performance.now();
-
-  if (!state.token) {
-    await new Promise((r) => setTimeout(r, 450));
-    const url = createDemoSvgDataUrl(prompt);
-    dom.generatedImg.src = url;
-    dom.downloadImgBtn.href = url;
-    dom.downloadImgBtn.download = "hf-demo-preview.svg";
-    dom.imageMeta.textContent = `Chế độ Demo • Model: ${model}`;
-    dom.imageStage.classList.remove("hidden");
-    dom.imageStatus.textContent = "✓ Đã hiển thị ảnh minh họa (Demo Mode)";
-    addApiLog("Text-to-Image", model, "DEMO", "demo", Math.round(performance.now() - t0));
-    dom.runImageBtn.disabled = false;
-    return;
-  }
-
-  try {
-    const response = await fetch(`${HF_ROUTER_BASE}/hf-inference/models/${model}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${state.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ inputs: prompt }),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(parseHfError(response.status, errText));
-    }
-
-    const blob = await response.blob();
-    if (state.lastImageUrl) URL.revokeObjectURL(state.lastImageUrl);
-    state.lastImageUrl = URL.createObjectURL(blob);
-
-    const elapsed = Math.round(performance.now() - t0);
-    dom.generatedImg.src = state.lastImageUrl;
-    dom.downloadImgBtn.href = state.lastImageUrl;
-    dom.downloadImgBtn.download = `hf-ai-studio-${Date.now()}.png`;
-    dom.imageMeta.textContent = `Model: ${model} • Thời gian tạo: ${(elapsed / 1000).toFixed(1)}s`;
-    dom.imageStage.classList.remove("hidden");
-    dom.imageStatus.textContent = "✓ Tạo ảnh thành công (Live)";
-    addApiLog("Text-to-Image", model, "200 OK", "ok", elapsed);
-  } catch (err) {
-    dom.imageStatus.textContent = "";
-    dom.imageError.textContent = err.message;
-    dom.imageError.classList.remove("hidden");
-    addApiLog("Text-to-Image", model, "ERROR", "err", Math.round(performance.now() - t0));
-  } finally {
-    dom.runImageBtn.disabled = false;
-  }
-});
-
-// =========================================================
-// 9. Modal Token & Nhật ký API
-// =========================================================
-const openTokenModal = () => {
-  dom.hfTokenInput.value = state.token;
-  dom.tokenModal.classList.remove("hidden");
-};
-const closeTokenModal = () => dom.tokenModal.classList.add("hidden");
-
-dom.openTokenBtn.addEventListener("click", openTokenModal);
-dom.bannerTokenBtn.addEventListener("click", openTokenModal);
-dom.closeModalBtn.addEventListener("click", closeTokenModal);
-
-dom.saveTokenBtn.addEventListener("click", () => {
-  const val = dom.hfTokenInput.value.trim();
-  if (!val.startsWith("hf_")) {
-    showToast("Token Hugging Face hợp lệ thường bắt đầu bằng 'hf_'.");
-  }
-  state.token = val;
-  localStorage.setItem(TOKEN_STORAGE_KEY, val);
-  updateTokenUI();
-  closeTokenModal();
-  showToast("Đã lưu Hugging Face Access Token!");
-  loadAvailableChatModels(false);
-});
-
-dom.refreshModelsBtn.addEventListener("click", () => loadAvailableChatModels(false));
-
-dom.clearTokenBtn.addEventListener("click", () => {
-  state.token = "";
-  localStorage.removeItem(TOKEN_STORAGE_KEY);
-  updateTokenUI();
-  closeTokenModal();
-  showToast("Đã chuyển sang Chế độ Demo");
-});
-
 dom.clearLogsBtn.addEventListener("click", () => {
   state.logs = [];
   localStorage.removeItem(LOG_STORAGE_KEY);
   renderLogs();
-  showToast("Đã xóa nhật ký API");
+  showToast("Đã xóa nhật ký");
 });
 
-// =========================================================
-// 10. Khởi chạy ban đầu
-// =========================================================
 (function init() {
-  updateTokenUI();
   renderLogs();
-  if (state.token) {
-    loadAvailableChatModels(true);
-  }
+  searchHubModels(); // Tự động gọi Hugging Face Hub API ngay khi mở trang
 })();
